@@ -16,6 +16,7 @@ import {
   type ConnectorId,
   type ConnectorSecrets,
 } from "./connectors";
+import { cooldownMs, demoPriceNudge, demoWantsWin, preferDemoScanIndex, DEMO_LOSS_COOLDOWN_MS, DEMO_TOKEN_COOLDOWN_MS } from "./demo-loop";
 import { canQueueLiveProposal, liveExecutionDecision } from "./live-gate";
 import { fetchNewsBrief, neutralBrief } from "./news";
 import type { ConsensusResult } from "./consensus";
@@ -247,6 +248,20 @@ function tick(runtime: DeskRuntime) {
       if (state.trades.length > 36) state.trades.pop();
     }
   }
+  if (state.mode === "demo") {
+    for (const position of state.positions) {
+      const book = runtime.books.find((item) => item.token.mint === position.mint);
+      if (!book) continue;
+      const pnlPct = ((book.token.priceUsd - position.entryPrice) / position.entryPrice) * 100;
+      const nudge = demoPriceNudge({
+        mode: "demo",
+        ageMs: Date.now() - position.openedAt,
+        pnlPct,
+        wantWin: demoWantsWin(position.id),
+      });
+      if (nudge !== 1) book.token.priceUsd = Math.max(book.token.priceUsd * 0.05, book.token.priceUsd * nudge);
+    }
+  }
   manageOpenPositions(runtime);
   markEquity(runtime);
   tripBreakers(runtime);
@@ -279,7 +294,16 @@ function advanceScenario(runtime: DeskRuntime): number {
 function scan(runtime: DeskRuntime) {
   const state = runtime.state;
   state.scanning = true;
-  const book = runtime.books[runtime.scanCursor % runtime.books.length];
+  const scanIndex = preferDemoScanIndex({
+    mode: state.mode,
+    scanCursor: runtime.scanCursor,
+    openPositions: state.positions.length,
+    maxPositions: effectiveLimits(state.limits, state.equity).maxConcurrentPositions,
+    books: runtime.books.map((item) => ({ symbol: item.token.symbol, mint: item.token.mint })),
+    tokenCooldowns: runtime.tokenCooldowns,
+    now: Date.now(),
+  });
+  const book = runtime.books[scanIndex] ?? runtime.books[0];
   runtime.scanCursor += 1;
   state.scanned += 1;
   const token = book.token;
@@ -613,10 +637,10 @@ function closePosition(runtime: DeskRuntime, position: Position, qty: number, re
     runtime.state.positions = runtime.state.positions.filter((item) => item.id !== position.id);
     if (pnl < 0) {
       runtime.state.consecutiveLosses += 1;
-      runtime.tokenCooldowns[position.mint] = Date.now() + runtime.state.limits.tokenCooldownMinutes * 60_000;
+      runtime.tokenCooldowns[position.mint] = Date.now() + cooldownMs(runtime.state.mode, runtime.state.limits.tokenCooldownMinutes, DEMO_TOKEN_COOLDOWN_MS);
       const limit = effectiveLimits(runtime.state.limits, runtime.state.equity).consecutiveLossLimit;
       if (runtime.state.consecutiveLosses >= limit) {
-        runtime.state.cooldownUntil = Date.now() + runtime.state.limits.cooldownMinutes * 60_000;
+        runtime.state.cooldownUntil = Date.now() + cooldownMs(runtime.state.mode, runtime.state.limits.cooldownMinutes, DEMO_LOSS_COOLDOWN_MS);
         log(runtime, "RISK", "veto", `RISK cooldown · ${runtime.state.consecutiveLosses} losses`);
       }
     } else {

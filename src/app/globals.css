@@ -80,11 +80,40 @@ canvas.chart { width: 100%; height: 280px; display: block; background: var(--pan
 .row input, .limits input, .settings input { width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 7px; padding: 5px 7px; }
 
 .orbs { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 6px; padding: 8px; }
-.orb { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 6px 4px; text-align: center; }
-.orb .dot { width: 28px; height: 28px; border-radius: 50%; margin: 0 auto 4px; display: grid; place-items: center; color: white; font-size: 10px; font-weight: 800; }
-.orb small { display: block; font-size: 10px; font-weight: 800; }
+.orb { border: 1px solid var(--line); background: var(--panel-2); border-radius: 12px; padding: 8px 4px 6px; text-align: center; }
+.orb small { display: block; font-size: 10px; font-weight: 800; margin-top: 4px; }
 .orb em { display: block; font-style: normal; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.orb.veto { outline: 2px solid var(--red); }
+.orb.veto, .orb.mood-veto { outline: 2px solid var(--red); }
+.orb.mood-alert { outline: 2px solid var(--amber); }
+.orb.mood-profit { outline: 2px solid var(--green); }
+.orb.mood-executing, .orb.mood-scanning, .orb.mood-approving { box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 45%, transparent); }
+
+.bot-face { display: inline-grid; place-items: center; border-radius: 50%; animation: bot-float 3.4s ease-in-out infinite; filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.18)); }
+.bot-face .bot-eyes { transform-origin: 32px 30px; animation: bot-blink 4.8s infinite; }
+.bot-face.scanning .bot-pupil { animation: bot-look 2.8s ease-in-out infinite; }
+.bot-face.mood-veto { animation-duration: 2.2s; }
+.chart-stage { position: relative; }
+.chart-scout { position: absolute; right: 78px; top: 18px; display: grid; justify-items: center; gap: 2px; pointer-events: none; animation: scout-scan 5.5s ease-in-out infinite; }
+.chart-scout span { font-size: 10px; font-weight: 800; color: var(--blue); background: color-mix(in srgb, var(--panel) 82%, transparent); border-radius: 999px; padding: 1px 6px; }
+
+.bot-cursors { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.bot-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; pointer-events: none; will-change: transform; }
+.bot-cursor-pointer { width: 0; height: 0; border-left: 7px solid var(--cursor); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transform: rotate(-35deg); }
+.bot-cursor-pill { background: var(--cursor); color: white; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 800; }
+.bot-cursor-tip { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-size: 10px; white-space: nowrap; box-shadow: var(--shadow); }
+.bot-ripple { position: absolute; left: 8px; top: 8px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--cursor); opacity: 0; }
+.bot-cursor.click .bot-ripple { animation: bot-ripple 0.42s ease-out; }
+.bot-cursor.click .bot-cursor-tip { box-shadow: 0 0 0 3px color-mix(in srgb, var(--cursor) 35%, transparent); }
+
+@keyframes bot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes bot-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+@keyframes bot-look { 0%, 100% { transform: translateX(0); } 35% { transform: translateX(1.6px); } 70% { transform: translateX(-1.6px); } }
+@keyframes scout-scan { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-46px, 28px); } }
+@keyframes bot-ripple { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(2.2); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-face, .bot-face .bot-eyes, .bot-face.scanning .bot-pupil, .chart-scout, .bot-cursor.click .bot-ripple { animation: none; }
+}
 
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 0; }
 .col { padding: 8px; min-width: 0; border-right: 1px solid var(--line); }

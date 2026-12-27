@@ -107,6 +107,8 @@ const es = {
   executeReal: "Ejecutar orden real",
   requestSetup: "Pedir propuesta ahora",
   fees: "Comisiones",
+  cursorsOn: "Cursores en vivo: ON",
+  cursorsOff: "Cursores en vivo: OFF",
 };
 
 const en: typeof es = {
@@ -216,6 +218,8 @@ const en: typeof es = {
   executeReal: "Approve & Sign",
   requestSetup: "Request Live Setup Now",
   fees: "Fees",
+  cursorsOn: "Live cursors: ON",
+  cursorsOff: "Live cursors: OFF",
 };
 
 export function t(locale: Locale) {

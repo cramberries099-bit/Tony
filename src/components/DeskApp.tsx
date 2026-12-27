@@ -1,27 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BotCursors } from "@/components/BotCursors";
+import { BotFace } from "@/components/BotFace";
 import { Chart } from "@/components/Chart";
 import { ConnectHub } from "@/components/ConnectHub";
+import { moodFor } from "@/lib/agent-mood";
 import { CAPITAL_PRESETS } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
-import type { AgentId, AgentState, DeskSnapshot, RiskLimits } from "@/lib/types";
-
-const ORB_COLORS: Record<AgentId, string> = {
-  CHIEF: "#1f2933",
-  SCOUT: "#1d6fe0",
-  RUG: "#c2410c",
-  WHALE: "#0f766e",
-  SNIPER: "#7c3aed",
-  RISK: "#be123c",
-  EXIT: "#b45309",
-  SHILL: "#0369a1",
-  SIGNAL: "#15803d",
-  JOURNAL: "#475569",
-  CASHFLOW: "#0f766e",
-  COMPOUND: "#6d28d9",
-  NEWS: "#0e7490",
-};
+import type { AgentState, DeskSnapshot, RiskLimits } from "@/lib/types";
 
 type Tab = "positions" | "risk" | "history" | "wallet" | "news" | "approvals" | "settings";
 
@@ -46,6 +33,7 @@ export function DeskApp() {
   const [walletName, setWalletName] = useState("");
   const [liveNote, setLiveNote] = useState("");
   const [error, setError] = useState("");
+  const [cursorsOn, setCursorsOn] = useState(true);
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -131,6 +119,7 @@ export function DeskApp() {
         <button className="connect-cta" onClick={() => setHubOpen(true)}>{copy.connectAccounts}</button>
         <button className="ghost" onClick={() => void act("locale", { locale: desk.locale === "es" ? "en" : "es" })}>{desk.locale === "es" ? "EN" : "ES"}</button>
         <button className="ghost" onClick={() => void act("theme", { theme: desk.theme === "light" ? "dark" : "light" })}>{desk.theme === "light" ? copy.dark : copy.light}</button>
+        <button className="ghost" onClick={() => setCursorsOn((value) => !value)}>{cursorsOn ? copy.cursorsOn : copy.cursorsOff}</button>
         <button className="kill" onClick={() => void act("kill")}>{copy.kill}</button>
       </header>
 
@@ -145,14 +134,20 @@ export function DeskApp() {
             </div>
             <div className="scan">{desk.scanning ? copy.scanning : ""}</div>
           </div>
-          <div className="watch">
+          <div className="watch" data-bot="watch">
             {desk.watchlist.map((token) => (
               <button key={token.mint} className={token.mint === desk.selectedMint ? "on" : ""} onClick={() => void act("select", { mint: token.mint })}>
                 {token.symbol}
               </button>
             ))}
           </div>
-          <Chart candles={desk.candles} emaFast={desk.emaFast} emaSlow={desk.emaSlow} scanning={desk.scanning} label={copy.scanning} />
+          <div className="chart-stage" data-bot="chart">
+            <Chart candles={desk.candles} emaFast={desk.emaFast} emaSlow={desk.emaSlow} scanning={desk.scanning} label={copy.scanning} />
+            <div className="chart-scout">
+              <BotFace id="SCOUT" mood={desk.scanning ? "SCANNING" : "IDLE"} size={42} />
+              <span>SCOUT</span>
+            </div>
+          </div>
         </div>
 
         <aside className="panel">
@@ -190,8 +185,8 @@ export function DeskApp() {
 
       <section className="orbs">
         {desk.agents.map((item) => (
-          <button key={item.id} className={`orb ${item.status === "veto" ? "veto" : ""}`} onClick={() => setAgent(item)}>
-            <div className="dot" style={{ background: ORB_COLORS[item.id] }}>{item.id.slice(0, 2)}</div>
+          <button key={item.id} className={`orb ${item.status === "veto" ? "veto" : ""} mood-${moodFor(item, desk).toLowerCase()}`} onClick={() => setAgent(item)}>
+            <BotFace id={item.id} mood={moodFor(item, desk)} size={48} />
             <small>{item.id}</small>
             <em>{item.lastAction}</em>
           </button>
@@ -199,7 +194,7 @@ export function DeskApp() {
       </section>
 
       <section className="grid3">
-        <div className="col">
+        <div className="col" data-bot="book">
           <h2>{copy.orderBook}</h2>
           {desk.book.asks.slice().reverse().map((level) => (
             <div className="book-row ask" key={`a-${level.price}`}>
@@ -216,7 +211,7 @@ export function DeskApp() {
             </div>
           ))}
         </div>
-        <div className="col">
+        <div className="col" data-bot="tape">
           <h2>{copy.marketTrades}</h2>
           {desk.trades.map((trade) => (
             <div className="tape-row" key={trade.id}>
@@ -226,7 +221,7 @@ export function DeskApp() {
             </div>
           ))}
         </div>
-        <div className="col">
+        <div className="col" data-bot="log">
           <h2>{copy.deskLog}</h2>
           {desk.logs.slice(0, 18).map((line) => (
             <div className={`log-row ${line.level === "veto" ? "veto-line" : ""}`} key={line.id}>
@@ -272,12 +267,13 @@ export function DeskApp() {
             ["approvals", desk.mode === "live" ? copy.pendingOrders : copy.approvals],
             ["settings", copy.settings],
           ] as Array<[Tab, string]>).map(([id, label]) => (
-            <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+            <button key={id} data-bot={id === "history" || id === "approvals" || id === "settings" ? undefined : id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
 
         {tab === "positions" && (
-          desk.positions.length === 0 ? <p className="muted">{copy.noPositions}</p> : (
+          <div data-bot="positions">
+          {desk.positions.length === 0 ? <p className="muted">{copy.noPositions}</p> : (
             <table>
               <thead><tr><th>Token</th><th>Qty</th><th>Entry</th><th>Mark</th><th>Stop</th><th></th></tr></thead>
               <tbody>
@@ -293,11 +289,12 @@ export function DeskApp() {
                 ))}
               </tbody>
             </table>
-          )
+          )}
+          </div>
         )}
 
         {tab === "risk" && limitsDraft && (
-          <div>
+          <div data-bot="risk">
             <p className="muted">
               {desk.microGuard ? copy.micro : "Institucional"} · {copy.hardStop} {desk.effective.hardStopPct}% · size {desk.effective.maxPositionPct}% · DD día {desk.effective.maxDailyDrawdownPct}% · RUG ≥ {desk.effective.minRugScore}
             </p>
@@ -359,7 +356,7 @@ export function DeskApp() {
         )}
 
         {tab === "news" && (
-          <div>
+          <div data-bot="news">
             <div className="metrics news-metrics">
               <div className="metric"><span>Regime</span><strong>{desk.news.regime}</strong></div>
               <div className="metric"><span>Source</span><strong>{desk.news.source}</strong></div>
@@ -387,7 +384,7 @@ export function DeskApp() {
         )}
 
         {tab === "wallet" && (
-          <div>
+          <div data-bot="wallet">
             <div className="metrics">
               <div className="metric"><span>Working capital</span><strong>{money(desk.cashflow.workingUsd)}</strong></div>
               <div className="metric"><span>Protected vault</span><strong>{money(desk.cashflow.vaultUsd)}</strong></div>
@@ -536,6 +533,7 @@ export function DeskApp() {
           </div>
         </div>
       )}
+      <BotCursors desk={desk} enabled={cursorsOn} />
     </main>
   );
 

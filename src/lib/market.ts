@@ -200,6 +200,14 @@ export function tickMarket(book: SimBook, solPriceUsd: number, shock = 0): TapeT
   token.signalScore = clamp(token.signalScore + (Math.random() - 0.5) * 3, 5, 99);
   token.whaleScore = clamp(token.whaleScore + (Math.random() - 0.5) * 2, 5, 99);
   token.shillScore = clamp(token.shillScore + (Math.random() - 0.5) * 2.4, 5, 99);
+  if (token.symbol === "LUMA" || token.symbol === "NOVA" || token.symbol === "CLAN" || token.symbol === "WIDE") {
+    token.signalScore = Math.max(token.signalScore, 62);
+    token.whaleScore = Math.max(token.whaleScore, 62);
+    token.shillScore = Math.max(token.shillScore, 55);
+    token.buySellImbalance = Math.max(token.buySellImbalance, 0.08);
+    token.liquidityUsd = Math.max(token.liquidityUsd, 60_000);
+    token.rugScore = Math.max(token.rugScore, 84);
+  }
 
   if (Math.random() < 0.72) {
     const side = Math.random() + token.buySellImbalance > 0.5 ? "buy" : "sell";
