@@ -18,6 +18,7 @@ import {
 } from "./connectors";
 import { cooldownMs, demoPriceNudge, demoWantsWin, preferDemoScanIndex, DEMO_LOSS_COOLDOWN_MS, DEMO_TOKEN_COOLDOWN_MS } from "./demo-loop";
 import { canQueueLiveProposal, liveExecutionDecision } from "./live-gate";
+import { poolForVenue } from "./live-tx";
 import { fetchNewsBrief, neutralBrief } from "./news";
 import type { ConsensusResult } from "./consensus";
 import { onPumpToken, pumpPortalStatus } from "./pumpportal";
@@ -467,6 +468,7 @@ function makeTicket(runtime: DeskRuntime, token: TokenMarket, notionalUsd: numbe
     qty: notionalUsd / token.priceUsd,
     limitPrice: token.priceUsd,
     slippagePct: 0.6,
+    pool: poolForVenue(token.venue),
     stopPrice: initialStop(token.priceUsd, runtime.state.limits, runtime.state.equity),
     riskPass: result?.risk.allowed ?? true,
     vetoes: result?.risk.vetoes ?? [],
@@ -703,6 +705,7 @@ function refreshDerived(runtime: DeskRuntime) {
     newsNote: ticket.newsNote ?? "",
     rugScore: ticket.rugScore ?? 0,
     riskSummary: ticket.riskSummary ?? (ticket.riskPass ? "RISK PASS" : "RISK"),
+    pool: ticket.pool ?? "auto",
     pipeline: ticket.pipeline ?? "NEWS → SCOUT → RUG → WHALE → SIGNAL → CASHFLOW → COMPOUND → RISK → CHIEF",
   }));
   state.integrations = integrationFlags(runtime);

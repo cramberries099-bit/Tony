@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS } from "../src/lib/defaults";
 import { manageExit } from "../src/lib/exit";
 import { simulatePaperFill } from "../src/lib/paper";
-import { validateLiveTrade } from "../src/lib/live-tx";
+import { bindLiveBuildToTicket, validateLiveTrade } from "../src/lib/live-tx";
 import { runConsensus } from "../src/lib/consensus";
 import { seedMarkets, upsertExternalToken } from "../src/lib/market";
 import type { Position, TokenMarket } from "../src/lib/types";
@@ -128,6 +128,31 @@ describe("live transaction builder validation", () => {
     expect(validateLiveTrade({ ...valid, slippagePct: 2 }).errors).toContain("slippage_cap");
     expect(validateLiveTrade({ ...valid, pool: "unknown" }).errors).toContain("invalid_pool");
     expect(validateLiveTrade({ ...valid, amount: 0 }).errors).toContain("invalid_amount");
+  });
+
+  it("binds a live build to the approved ticket side, size, slippage, and pool", () => {
+    const ticket = {
+      mint: valid.mint,
+      side: "buy" as const,
+      notionalUsd: 150,
+      qty: 10,
+      slippagePct: 0.6,
+      pool: "pump",
+      expiresAt: Date.now() + 60_000,
+    };
+    const request = {
+      action: "buy" as const,
+      mint: valid.mint,
+      amount: 1,
+      denominatedInSol: true,
+      slippagePct: 0.6,
+      pool: "auto",
+    };
+    expect(bindLiveBuildToTicket({ ticket, request, solPriceUsd: 150 }).ok).toBe(true);
+    expect(bindLiveBuildToTicket({ ticket, request: { ...request, action: "sell", denominatedInSol: false, amount: 10 }, solPriceUsd: 150 }).ok).toBe(false);
+    expect(bindLiveBuildToTicket({ ticket, request: { ...request, amount: 4 }, solPriceUsd: 150 }).ok).toBe(false);
+    expect(bindLiveBuildToTicket({ ticket, request: { ...request, slippagePct: 1.2 }, solPriceUsd: 150 }).ok).toBe(false);
+    expect(bindLiveBuildToTicket({ ticket, request: { ...request, pool: "jupiter" }, solPriceUsd: 150 }).ok).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { requireViewer } from "@/lib/auth";
 import { getDesk } from "@/lib/engine";
-import { pumpPortalBody, validateLiveTrade } from "@/lib/live-tx";
+import { bindLiveBuildToTicket, pumpPortalBody, validateLiveTrade } from "@/lib/live-tx";
 import { assertMarketUrl } from "@/lib/safe-url";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,9 @@ export async function POST(request: Request) {
   if (!ticket) {
     return Response.json({ error: "explicit_approval_required" }, { status: 409 });
   }
+  if (!desk.state.wallet || desk.state.wallet.watchOnly) {
+    return Response.json({ error: "watch_only_cannot_sign" }, { status: 409 });
+  }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const checked = validateLiveTrade({
@@ -40,32 +43,61 @@ export async function POST(request: Request) {
   if (!checked.ok || !checked.normalized) {
     return Response.json({ error: "invalid_trade", details: checked.errors }, { status: 400 });
   }
-  if (checked.normalized.mint !== ticket.mint) {
-    return Response.json({ error: "ticket_mismatch" }, { status: 409 });
+  if (checked.normalized.publicKey !== desk.state.wallet.publicKey) {
+    return Response.json({ error: "wallet_mismatch" }, { status: 409 });
   }
-
-  const trade = checked.normalized;
-  if (trade.pool === "jupiter" || trade.pool === "raydium") {
-    const built = await buildJupiter(trade.publicKey, trade.mint, trade.amount, trade.slippagePct, trade.action);
-    return Response.json(built, { headers: { "cache-control": "private, no-store" } });
-  }
-
-  const endpoint = assertMarketUrl("https://pumpportal.fun/api/trade-local").toString();
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(pumpPortalBody(trade)),
-    cache: "no-store",
+  const bound = bindLiveBuildToTicket({
+    ticket,
+    request: checked.normalized,
+    solPriceUsd: desk.state.solPriceUsd,
   });
-  if (!response.ok) {
-    const text = await response.text();
-    return Response.json({ error: "pumpportal_build_failed", detail: text.slice(0, 240) }, { status: 502 });
+  if (!bound.ok) {
+    return Response.json({ error: bound.error }, { status: 409 });
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  return Response.json(
-    { venue: "pumpportal", transaction: bytes.toString("base64"), encoding: "base64" },
-    { headers: { "cache-control": "private, no-store" } },
-  );
+
+  ticket.status = "filled";
+  const trade = {
+    ...checked.normalized,
+    action: ticket.side,
+    mint: ticket.mint,
+    amount: ticket.side === "buy" ? ticket.notionalUsd / desk.state.solPriceUsd : ticket.qty,
+    denominatedInSol: ticket.side === "buy",
+    slippagePct: ticket.slippagePct,
+    pool: checked.normalized.pool === "auto" ? (ticket.pool ?? "auto") : checked.normalized.pool,
+  };
+  try {
+    if (trade.pool === "jupiter" || trade.pool === "raydium") {
+      const built = await buildJupiter(trade.publicKey, trade.mint, trade.amount, trade.slippagePct, trade.action);
+      if ("error" in built) {
+        ticket.status = "approved";
+        return Response.json(built, { status: 502, headers: { "cache-control": "private, no-store" } });
+      }
+      desk.state.pending = desk.state.pending.filter((item) => item.id !== ticket.id);
+      return Response.json(built, { headers: { "cache-control": "private, no-store" } });
+    }
+
+    const endpoint = assertMarketUrl("https://pumpportal.fun/api/trade-local").toString();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(pumpPortalBody(trade)),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      ticket.status = "approved";
+      const text = await response.text();
+      return Response.json({ error: "pumpportal_build_failed", detail: text.slice(0, 240) }, { status: 502 });
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    desk.state.pending = desk.state.pending.filter((item) => item.id !== ticket.id);
+    return Response.json(
+      { venue: "pumpportal", transaction: bytes.toString("base64"), encoding: "base64" },
+      { headers: { "cache-control": "private, no-store" } },
+    );
+  } catch (error) {
+    ticket.status = "approved";
+    throw error;
+  }
 }
 
 async function buildJupiter(

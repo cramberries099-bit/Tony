@@ -157,6 +157,7 @@ export interface Ticket {
   qty: number;
   limitPrice: number;
   slippagePct: number;
+  pool?: string;
   stopPrice: number;
   riskPass: boolean;
   vetoes: string[];
